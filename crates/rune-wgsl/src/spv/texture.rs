@@ -106,7 +106,7 @@ pub(crate) fn is_ast_depth_array_2d<'a>(module: &'a ValidatedModule, ty: &'a Typ
 
 fn spv_tex_scalar(ty: &Type) -> Result<Scalar, WgslError> {
     match ty {
-        Type::Texture2d(s) | Type::Texture2dArray(s) | Type::Texture3d(s) => {
+        Type::Texture2d(s) | Type::Texture2dArray(s) | Type::Texture3d(s) | Type::TextureCube(s) => {
             Ok(spv_sampled_scalar(*s))
         }
         Type::TextureStorage2d { format, .. } => Ok(storage_format_info(format)?.0),
@@ -501,7 +501,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         "SPIR-V: textureSample on texture_2d_array requires array index",
                     ));
                 }
-                let is_3d = matches!(img.ty, Type::Texture3d(_));
+                let is_3d = matches!(img.ty, Type::Texture3d(_) | Type::TextureCube(_));
                 let smp = self.emit_expr(&args[1], None)?;
                 let (coord_id, next) = self.emit_sample_coord(args, is_array, is_3d)?;
                 let off_id = args.get(next).map(|e| self.emit_const_offset(e, is_3d)).transpose()?;
@@ -533,7 +533,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         "SPIR-V: textureSampleLevel on texture_2d_array requires array index and level",
                     ));
                 }
-                let is_3d = matches!(img.ty, Type::Texture3d(_));
+                let is_3d = matches!(img.ty, Type::Texture3d(_) | Type::TextureCube(_));
                 let smp = self.emit_expr(&args[1], None)?;
                 let (coord_id, next) = self.emit_sample_coord(args, is_array, is_3d)?;
                 let lod = self.emit_expr(&args[next], Some(&Type::Scalar(Scalar::F32)))?;
