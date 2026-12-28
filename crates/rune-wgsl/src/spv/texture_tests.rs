@@ -986,3 +986,29 @@ fn private_init_f16_rounding_and_const_dag_memoization() {
     }
     verify_spirv_with_spirv_val("private_init_f16_and_dag", &spv);
 }
+
+#[test]
+fn spv_storage_2d_array_and_3d_load_store_dimensions_pass_spirv_val() {
+    let src = r#"
+@group(0) @binding(0) var s_arr: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(1) var s_3d: texture_storage_3d<rgba16float, write>;
+
+@compute @workgroup_size(1)
+fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let d2 = textureDimensions(s_arr);
+    let v = vec4<f32>(f32(d2.x), f32(d2.y), f32(gid.z), 1.0);
+    textureStore(s_arr, vec2<i32>(i32(gid.x), i32(gid.y)), i32(gid.z), v);
+    textureStore(s_3d, vec3<i32>(i32(gid.x), i32(gid.y), i32(gid.z)), v);
+}
+"#;
+    let spv = compile_to_spv(src, &SpvOptions::default())
+        .expect("texture_storage_2d_array and texture_storage_3d compile");
+    let mut writes = 0usize;
+    for_each_spv_inst(&spv, |op, _| {
+        if op == OP_IMAGE_WRITE {
+            writes += 1;
+        }
+    });
+    assert_eq!(writes, 2, "expected 2 OpImageWrite instructions");
+    verify_spirv_with_spirv_val("spv_storage_2d_array_and_3d", &spv);
+}
