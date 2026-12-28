@@ -185,3 +185,26 @@ fn request_device_rejects_unsupported_required_feature_when_adapter_present() {
         "error should name the missing feature, got: {err}",
     );
 }
+
+#[test]
+fn request_device_reports_only_requested_features_when_adapter_present() {
+    let instance = super::exports::Instance::new(InstanceDescriptor {
+        backends: Backends::VULKAN,
+        ..InstanceDescriptor::new_without_display_handle()
+    });
+    let Some(adapter) =
+        rune_core::task::block_on(instance.enumerate_adapters(Backends::VULKAN)).into_iter().next()
+    else {
+        return;
+    };
+    let (device, _queue) = rune_core::task::block_on(adapter.request_device(&DeviceDescriptor {
+        required_features: Features::empty(),
+        ..Default::default()
+    }))
+    .expect("default device with Features::empty()");
+    assert_eq!(
+        device.features(),
+        Features::empty(),
+        "device opened with Features::empty() must not report unrequested adapter features",
+    );
+}

@@ -330,7 +330,7 @@ impl VulkanDevice {
             has_dedicated,
         );
 
-        let mut features = adapter.features();
+        let mut features = desc.required_features;
         if !(enabled_extensions.contains(&vk::EXT_EXTERNAL_MEMORY_DMA_BUF_NAME)
             && enabled_extensions.contains(&vk::KHR_EXTERNAL_MEMORY_FD_NAME))
         {
