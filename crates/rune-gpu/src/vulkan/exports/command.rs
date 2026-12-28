@@ -298,9 +298,19 @@ impl CommandEncoder {
         buffer_transitions: impl Iterator<Item = BufferTransition<&'a Buffer>>,
         texture_transitions: impl Iterator<Item = TextureTransition<&'a Texture>>,
     ) {
-        let has_buf = buffer_transitions.count() != 0;
+        let mut has_buf = false;
+        let mut destroyed_buf = false;
+        for bt in buffer_transitions {
+            has_buf = true;
+            if bt.buffer.raw_vulkan().is_none_or(|b| b.inner.is_destroyed()) {
+                destroyed_buf = true;
+            }
+        }
         let texs: SmallBuf<_, 8> = texture_transitions.collect();
         let hub = &self.hub;
+        if destroyed_buf {
+            hub.report_validation("transition_resources: buffer has been destroyed");
+        }
         self.with_enc(|enc| {
             if has_buf { enc.flush_pending_transfer_barrier(); }
             for tt in texs {
