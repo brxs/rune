@@ -625,66 +625,95 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 );
                 self.finish_image_sample(id, scalar, is_depth)
             }
-            "textureGather" if (4..=6).contains(&args.len()) => {
-                let comp_val = match self.resolve_const_i32(&args[0], false, 0) {
-                    Ok(v) => v,
-                    Err(ConstEvalErr::Depth) => {
+            "textureGather" if (3..=6).contains(&args.len()) => {
+                // Depth textures omit the leading component argument:
+                // `textureGather(depth_tex, smp, uv [, array_idx] [, offset])`.
+                let first_is_depth = matches!(
+                    self.emit_expr(&args[0], None).ok().map(|v| v.ty),
+                    Some(Type::TextureDepth2d)
+                );
+                let (comp_id, img_arg_idx) = if first_is_depth {
+                    (self.b.intern_const_i32(0)?, 0usize)
+                } else {
+                    if args.len() < 4 {
                         return Err(WgslError::msg(
-                            "SPIR-V: textureGather component exceeded maximum resolution depth",
+                            "SPIR-V: textureGather on sampled texture requires component, texture, sampler, and coords",
                         ));
                     }
-                    Err(ConstEvalErr::Override) => {
-                        return Err(WgslError::msg(
-                            "SPIR-V: textureGather component must be a constant integer in 0..=3, not an override",
-                        ));
+                    let comp_val = match self.resolve_const_i32(&args[0], false, 0) {
+                        Ok(v) => v,
+                        Err(ConstEvalErr::Depth) => {
+                            return Err(WgslError::msg(
+                                "SPIR-V: textureGather component exceeded maximum resolution depth",
+                            ));
+                        }
+                        Err(ConstEvalErr::Override) => {
+                            return Err(WgslError::msg(
+                                "SPIR-V: textureGather component must be a constant integer in 0..=3, not an override",
+                            ));
+                        }
+                        Err(ConstEvalErr::NonConst) => {
+                            return Err(WgslError::msg(
+                                "SPIR-V: textureGather component must be a constant integer in 0..=3",
+                            ));
+                        }
+                    };
+                    if !(0..=3).contains(&comp_val) {
+                        return Err(WgslError::msg(format!(
+                            "SPIR-V: textureGather component {comp_val} out of range 0..=3"
+                        )));
                     }
-                    Err(ConstEvalErr::NonConst) => {
-                        return Err(WgslError::msg(
-                            "SPIR-V: textureGather component must be a constant integer in 0..=3",
-                        ));
-                    }
+                    (self.b.intern_const_i32(comp_val)?, 1usize)
                 };
-                if !(0..=3).contains(&comp_val) {
-                    return Err(WgslError::msg(format!(
-                        "SPIR-V: textureGather component {comp_val} out of range 0..=3"
-                    )));
-                }
-                let comp_id = self.b.intern_const_i32(comp_val)?;
-                let img = self.emit_expr(&args[1], None)?;
+                let img = self.emit_expr(&args[img_arg_idx], None)?;
                 let (s, is_array) = match img.ty {
                     Type::Texture2d(s) => (s, false),
                     Type::Texture2dArray(s) => (s, true),
+                    Type::TextureDepth2d => {
+                        if self.is_ms_texture_expr(&args[img_arg_idx]) {
+                            return Err(WgslError::msg(
+                                "SPIR-V: textureGather does not support multisampled depth textures",
+                            ));
+                        }
+                        (Scalar::F32, self.is_arrayed_depth_expr(&args[img_arg_idx]))
+                    }
                     _ => {
                         return Err(WgslError::msg(
-                            "SPIR-V: textureGather only supports texture_2d and texture_2d_array",
+                            "SPIR-V: textureGather only supports texture_2d, texture_2d_array, texture_depth_2d, and texture_depth_2d_array",
                         ));
                     }
                 };
-                if !is_array && self.is_ms_texture_expr(&args[1]) {
+                if !is_array && self.is_ms_texture_expr(&args[img_arg_idx]) {
                     return Err(WgslError::msg(
                         "SPIR-V: textureGather does not support multisampled textures",
                     ));
                 }
-                let smp = self.emit_expr(&args[2], None)?;
-                let uv = self.emit_expr(&args[3], Some(&Type::Vec(2, Scalar::F32)))?;
+                let smp = self.emit_expr(&args[img_arg_idx + 1], None)?;
+                let uv = self.emit_expr(&args[img_arg_idx + 2], Some(&Type::Vec(2, Scalar::F32)))?;
+                let next = img_arg_idx + 3;
                 let (coord_id, off_expr) = if is_array {
-                    if args.len() < 5 {
+                    let Some(layer_expr) = args.get(next) else {
                         return Err(WgslError::msg(
-                            "SPIR-V: textureGather on texture_2d_array requires array index",
+                            "SPIR-V: textureGather on array texture requires array index",
+                        ));
+                    };
+                    if args.len() > next + 2 {
+                        return Err(WgslError::msg(
+                            "SPIR-V: too many arguments to textureGather on array texture",
                         ));
                     }
-                    let layer = self.emit_expr(&args[4], Some(&Type::Scalar(Scalar::I32)))?;
-                    (self.emit_array_coord(uv, layer, Scalar::F32)?.id, args.get(5))
+                    let layer = self.emit_expr(layer_expr, Some(&Type::Scalar(Scalar::I32)))?;
+                    (self.emit_array_coord(uv, layer, Scalar::F32)?.id, args.get(next + 1))
                 } else {
-                    if args.len() > 5 {
+                    if args.len() > next + 1 {
                         return Err(WgslError::msg(
-                            "SPIR-V: textureGather on texture_2d takes 4 or 5 arguments",
+                            "SPIR-V: too many arguments to textureGather on 2D texture",
                         ));
                     }
-                    (self.coerce(uv, &Type::Vec(2, Scalar::F32))?.id, args.get(4))
+                    (self.coerce(uv, &Type::Vec(2, Scalar::F32))?.id, args.get(next))
                 };
                 let off_id = off_expr.map(|e| self.emit_const_offset(e, false)).transpose()?;
-                let si = self.emit_sampled_image(&args[1], &img, &smp)?;
+                let si = self.emit_sampled_image(&args[img_arg_idx], &img, &smp)?;
                 let scalar = spv_sampled_scalar(s);
                 let (out_id_ty, id) =
                     (self.b.intern_type(SpvType::Vec(4, scalar))?, self.b.alloc_id());

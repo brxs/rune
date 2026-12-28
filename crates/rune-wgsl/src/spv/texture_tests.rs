@@ -986,3 +986,30 @@ fn private_init_f16_rounding_and_const_dag_memoization() {
     }
     verify_spirv_with_spirv_val("private_init_f16_and_dag", &spv);
 }
+
+#[test]
+fn spv_texture_gather_depth_2d_and_array() {
+    let src = r#"
+@group(0) @binding(0) var d2: texture_depth_2d;
+@group(0) @binding(1) var d2a: texture_depth_2d_array;
+@group(0) @binding(2) var smp: sampler;
+
+@fragment
+fn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+    let g0 = textureGather(d2, smp, uv);
+    let g1 = textureGather(d2, smp, uv, vec2<i32>(1, -1));
+    let g2 = textureGather(d2a, smp, uv, 0);
+    let g3 = textureGather(d2a, smp, uv, 1u, vec2<i32>(-1, 2));
+    return g0 + g1 + g2 + g3;
+}
+"#;
+    let spv = compile_to_spv(src, &SpvOptions::default()).expect("depth textureGather compiles");
+    let mut gather_count = 0usize;
+    for_each_spv_inst(&spv, |op, _| {
+        if op == OP_IMAGE_GATHER {
+            gather_count += 1;
+        }
+    });
+    assert_eq!(gather_count, 4, "expected 4 OpImageGather instructions");
+    verify_spirv_with_spirv_val("spv_texture_gather_depth_2d_and_array", &spv);
+}
