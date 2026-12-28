@@ -708,6 +708,12 @@ impl<'a> MslWriter<'a> {
                     Some(TemplateArg::Type(t)) => self.resolve_type_expr(t),
                     _ => None,
                 },
+                "pack2x16float" | "pack2x16unorm" | "pack2x16snorm" | "pack4x8unorm"
+                | "pack4x8snorm" => Some(Type::Scalar(Scalar::U32)),
+                "unpack2x16float" | "unpack2x16unorm" | "unpack2x16snorm" => {
+                    Some(Type::Vec(2, Scalar::F32))
+                }
+                "unpack4x8unorm" | "unpack4x8snorm" => Some(Type::Vec(4, Scalar::F32)),
                 "array" => {
                     let elem = match template_args.first() {
                         Some(TemplateArg::Type(t)) => self.resolve_type_expr(t),
