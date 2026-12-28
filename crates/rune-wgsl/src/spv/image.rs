@@ -187,6 +187,7 @@ fn resolve_ast_type_depth(
                 Ok(match name.as_str() {
                     "texture_2d_array" => Type::Texture2dArray(s),
                     "texture_3d" => Type::Texture3d(s),
+                    "texture_cube" => Type::TextureCube(s),
                     _ => Type::Texture2d(s),
                 })
             }

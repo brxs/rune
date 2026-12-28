@@ -986,3 +986,32 @@ fn private_init_f16_rounding_and_const_dag_memoization() {
     }
     verify_spirv_with_spirv_val("private_init_f16_and_dag", &spv);
 }
+
+#[test]
+fn spv_texture_cube_sample_level_bias_grad_and_queries() {
+    let src = r#"
+@group(0) @binding(0) var env_cube: texture_cube<f32>;
+@group(0) @binding(1) var env_smp: sampler;
+
+@fragment
+fn fs_main(@location(0) dir: vec3<f32>) -> @location(0) vec4<f32> {
+    let a = textureSample(env_cube, env_smp, dir);
+    let b = textureSampleLevel(env_cube, env_smp, dir, 2.0);
+    let c = textureSampleBias(env_cube, env_smp, dir, 0.5);
+    let d = textureSampleGrad(env_cube, env_smp, dir, vec3<f32>(0.01, 0.0, 0.0), vec3<f32>(0.0, 0.01, 0.0));
+    let dims = textureDimensions(env_cube);
+    let levels = textureNumLevels(env_cube);
+    return a + b + c + d + vec4<f32>(f32(dims.x), f32(dims.y), f32(levels), 1.0);
+}
+"#;
+    let spv = compile_to_spv(src, &SpvOptions::default()).expect("texture_cube compiles");
+    let mut has_cube_image = false;
+    for_each_spv_inst(&spv, |op, inst| {
+        // OpTypeImage = 25: [word_count|op, id, sampled_ty, dim=3 (Cube), ...]
+        if op == 25 && inst.len() >= 4 && inst[3] == 3 {
+            has_cube_image = true;
+        }
+    });
+    assert!(has_cube_image, "expected OpTypeImage with Dim=Cube (3)");
+    verify_spirv_with_spirv_val("spv_texture_cube_sample_level_bias_grad_and_queries", &spv);
+}

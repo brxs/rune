@@ -206,7 +206,8 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         let (is_array, is_3d) = match img.ty {
             Type::Texture2d(Scalar::F32 | Scalar::F16) => (false, false),
             Type::Texture2dArray(Scalar::F32 | Scalar::F16) => (true, false),
-            Type::Texture3d(Scalar::F32 | Scalar::F16) => (false, true),
+            Type::Texture3d(Scalar::F32 | Scalar::F16)
+            | Type::TextureCube(Scalar::F32 | Scalar::F16) => (false, true),
             _ => {
                 return Err(WgslError::msg(format!(
                     "SPIR-V: {callee}() requires texture_2d<f32>, texture_2d_array<f32>, or texture_3d<f32>, got {:?}",
@@ -326,7 +327,11 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         }
         if !matches!(
             img.ty,
-            Type::Texture2d(_) | Type::Texture2dArray(_) | Type::Texture3d(_) | Type::TextureDepth2d
+            Type::Texture2d(_)
+                | Type::Texture2dArray(_)
+                | Type::Texture3d(_)
+                | Type::TextureCube(_)
+                | Type::TextureDepth2d
         ) {
             return Err(WgslError::msg(format!(
                 "SPIR-V: textureNumLevels() requires a sampled 2D, 2D-array, 3D, or depth texture, got {:?}",
