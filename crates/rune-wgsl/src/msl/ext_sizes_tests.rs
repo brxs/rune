@@ -647,3 +647,42 @@ fn workgroup_zero_init_rejects_exponential_struct_dag() {
     );
     assert!(compile_to_msl(&small, &MslOptions::default()).is_ok());
 }
+
+#[test]
+fn msl_emits_native_pack_and_unpack_builtins() {
+    let wgsl = r#"
+@group(0) @binding(0) var<storage, read_write> out_buf: array<vec4<f32>>;
+
+@compute @workgroup_size(1)
+fn main() {
+    let pf = pack2x16float(vec2<f32>(0.5, -1.0));
+    let pu16 = pack2x16unorm(vec2<f32>(0.25, 0.75));
+    let ps16 = pack2x16snorm(vec2<f32>(-0.5, 0.5));
+    let pu8 = pack4x8unorm(vec4<f32>(0.1, 0.2, 0.3, 0.4));
+    let ps8 = pack4x8snorm(vec4<f32>(-0.1, 0.2, -0.3, 0.4));
+
+    let uf = unpack2x16float(pf);
+    let uu16 = unpack2x16unorm(pu16);
+    let us16 = unpack2x16snorm(ps16);
+    let uu8 = unpack4x8unorm(pu8);
+    let us8 = unpack4x8snorm(ps8);
+
+    out_buf[0] = vec4<f32>(uf + uu16 + us16, 0.0, 0.0) + uu8 + us8;
+}
+"#;
+    let out = compile_to_msl(wgsl, &MslOptions::default()).expect("compile pack/unpack");
+    for expected in [
+        "as_type<uint>(half2(",
+        "float2(as_type<half2>(",
+        "pack_float_to_unorm2x16(",
+        "unpack_unorm2x16_to_float(",
+        "pack_float_to_snorm2x16(",
+        "unpack_snorm2x16_to_float(",
+        "pack_float_to_unorm4x8(",
+        "unpack_unorm4x8_to_float(",
+        "pack_float_to_snorm4x8(",
+        "unpack_snorm4x8_to_float(",
+    ] {
+        assert!(out.source.contains(expected), "missing `{expected}` in MSL:\n{}", out.source);
+    }
+}

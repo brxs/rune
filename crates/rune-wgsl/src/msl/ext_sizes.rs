@@ -735,6 +735,16 @@ impl<'a> MslWriter<'a> {
             "dpdx" if a.len() == 1 => format!("metal::dfdx({})", a[0]),
             "dpdy" if a.len() == 1 => format!("metal::dfdy({})", a[0]),
             "inverseSqrt" if a.len() == 1 => format!("rsqrt({})", a[0]),
+            "pack2x16float" if a.len() == 1 => format!("as_type<uint>(half2({}))", a[0]),
+            "unpack2x16float" if a.len() == 1 => format!("float2(as_type<half2>({}))", a[0]),
+            "pack2x16unorm" if a.len() == 1 => format!("pack_float_to_unorm2x16({})", a[0]),
+            "unpack2x16unorm" if a.len() == 1 => format!("unpack_unorm2x16_to_float({})", a[0]),
+            "pack2x16snorm" if a.len() == 1 => format!("pack_float_to_snorm2x16({})", a[0]),
+            "unpack2x16snorm" if a.len() == 1 => format!("unpack_snorm2x16_to_float({})", a[0]),
+            "pack4x8unorm" if a.len() == 1 => format!("pack_float_to_unorm4x8({})", a[0]),
+            "unpack4x8unorm" if a.len() == 1 => format!("unpack_unorm4x8_to_float({})", a[0]),
+            "pack4x8snorm" if a.len() == 1 => format!("pack_float_to_snorm4x8({})", a[0]),
+            "unpack4x8snorm" if a.len() == 1 => format!("unpack_snorm4x8_to_float({})", a[0]),
             "radians" | "degrees" if a.len() == 1 => {
                 emit_angle_conv(callee, &a[0], self.float_builtin_scalar(args, expected))
             }
