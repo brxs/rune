@@ -191,7 +191,7 @@ fn resolve_ast_type_depth(
                     _ => Type::Texture2d(s),
                 })
             }
-            "texture_storage_2d" => {
+            "texture_storage_2d" | "texture_storage_2d_array" | "texture_storage_3d" => {
                 if args.len() != 2 {
                     return Err(WgslError::msg(
                         "SPIR-V: texture_storage_2d requires (format, access) arguments",
